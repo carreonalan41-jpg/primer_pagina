@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Yamaha - Simulador Completo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f5f8fc;color:#222;}
+header{background:#003f7f;color:white;padding:15px;font-size:22px;text-align:center;}
+.container{display:grid;grid-template-columns:1fr 450px;gap:15px;max-width:1200px;margin:auto;padding:15px;}
+.card{background:white;padding:15px;border-radius:8px;box-shadow:0 3px 10px rgba(0,0,0,0.1);}
+#map{height:300px;border-radius:8px;margin-top:8px;}
+.models{display:grid;gap:10px;margin-top:10px;}
+.model{display:flex;gap:10px;border:1px solid #ddd;padding:8px;border-radius:8px;align-items:center;}
+.model img{width:140px;height:90px;object-fit:cover;border-radius:6px;}
+button{background:#003f7f;color:white;border:none;padding:7px 12px;border-radius:6px;cursor:pointer;}
+button:hover{background:#0059b3;}
+input,select{width:100%;padding:6px;margin-top:3px;border-radius:6px;border:1px solid #ccc;}
+.summary{background:#f8fbff;padding:10px;border-radius:6px;border:1px solid #dbe8ff;margin-top:10px;}
+footer{text-align:center;font-size:13px;color:#777;padding:10px;}
+@media(max-width:900px){.container{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<header>🏍️ Yamaha 2025 — Simulador Completo</header>
+
+<div class="container">
+
+  <!-- IZQUIERDA -->
+  <div>
+    <div class="card">
+      <h2>Concesionarias</h2>
+      <button id="btnLocate">📍 Usar mi ubicación</button>
+      <button id="btnNearest">Buscar más cercana</button>
+      <p id="nearestInfo"></p>
+      <div id="map"></div>
+    </div>
+
+    <div class="card">
+      <h2>Modelos Yamaha</h2>
+      <div id="modelsList" class="models"></div>
+    </div>
+  </div>
+
+  <!-- DERECHA -->
+  <div class="card">
+    <h2>Configura y Compra tu Moto</h2>
+    <form id="orderForm">
+      <label>Concesionaria:</label>
+      <select id="dealerSelect"></select>
+
+      <label>Modelo:</label>
+      <select id="modelSelect"></select>
+
+      <label>Color:</label>
+      <select id="colorSelect">
+        <option data-price="0">Negro estándar</option>
+        <option data-price="150">Rojo metálico (+$150)</option>
+        <option data-price="200">Azul Racing (+$200)</option>
+        <option data-price="400">Edición especial (+$400)</option>
+      </select>
+
+      <label>Accesorios:</label>
+      <label><input type="checkbox" class="acc" data-price="120"> Escape deportivo (+$120)</label>
+      <label><input type="checkbox" class="acc" data-price="90"> Puños calefactables (+$90)</label>
+      <label><input type="checkbox" class="acc" data-price="180"> Top Case (+$180)</label>
+      <label><input type="checkbox" class="acc" data-price="250"> GPS integrado (+$250)</label>
+
+      <label>Garantía extendida:</label>
+      <select id="warranty">
+        <option data-price="0">2 años (incluido)</option>
+        <option data-price="150">+2 años (+$150)</option>
+        <option data-price="250">+4 años (+$250)</option>
+      </select>
+
+      <label>Anticipo (50 % del total):</label>
+      <input type="number" id="downpayment" min="0" />
+
+      <div class="summary">
+        <div>Subtotal: <span id="subtotal">$0</span></div>
+        <div>Impuestos (12%): <span id="tax">$0</span></div>
+        <div>Envío: <span id="shipping">$0</span></div>
+        <hr>
+        <div><b>Total:</b> <span id="total">$0</span></div>
+        <div>Anticipo: <span id="showDown">$0</span></div>
+        <div>Restante: <span id="rest">$0</span></div>
+        <p id="etaInfo"></p>
+      </div>
+
+      <button type="button" id="btnCalc">Calcular</button>
+      <button type="submit">Comprar ahora</button>
+    </form>
+
+    <div id="purchaseResult"></div>
+  </div>
+
+</div>
+
+<footer>© 2025 Yamaha Motors | Demo educativa</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* --- DATOS --- */
+const dealers = [
+  {id:1,name:'Yamaha Ciudad de México',lat:19.4326,lon:-99.1332},
+  {id:2,name:'Yamaha Guadalajara',lat:20.6597,lon:-103.3496},
+  {id:3,name:'Yamaha Monterrey',lat:25.6866,lon:-100.3161},
+  {id:4,name:'Yamaha Cancún',lat:21.1619,lon:-86.8515},
+  {id:5,name:'Yamaha Bogotá',lat:4.7110,lon:-74.0721},
+  {id:6,name:'Yamaha Lima',lat:-12.0464,lon:-77.0428},
+  {id:7,name:'Yamaha Santiago',lat:-33.4489,lon:-70.6693},
+  {id:8,name:'Yamaha Buenos Aires',lat:-34.6037,lon:-58.3816},
+  {id:9,name:'Yamaha Madrid',lat:40.4168,lon:-3.7038},
+  {id:10,name:'Yamaha Barcelona',lat:41.3874,lon:2.1686}
+];  
+
+const models = [
+  {id:'R125', name:'YZF-R125', price:4800, cc:125, year:2025, top:130, img:'r25.jpg'},
+  {id:'R3', name:'YZF-R3', price:5600, cc:321, year:2025, top:180, img:'r3.jpg'},
+  {id:'MT07', name:'MT-07', price:7600, cc:689, year:2025, top:210, img:'mt07.jpg'},
+  {id:'MT09', name:'MT-09', price:9300, cc:890, year:2025, top:230, img:'mt09.jpg'},
+  {id:'Tracer9GT', name:'Tracer 9 GT+', price:13900, cc:890, year:2025, top:240, img:'9.jpg'},
+  {id:'TMAX560', name:'TMAX 560 Tech MAX', price:14200, cc:562, year:2025, top:160, img:'560.jpg'},
+  {id:'Tenere700', name:'Ténéré 700', price:10900, cc:689, year:2025, top:190, img:'700.jpg'},
+  {id:'SuperTenere1200', name:'Super Ténéré 1200', price:15900, cc:1199, year:2025, top:220, img:'1200.jpg'},
+  {id:'NEOS', name:'Neo’s Electric', price:3900, cc:0, year:2025, top:90, img:'neos.jpg'}
+];
+
+/* --- MAPA --- */
+const map = L.map('map').setView([19.4326,-99.1332],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+dealers.forEach(d=>L.marker([d.lat,d.lon]).addTo(map).bindPopup(d.name));
+let userLoc=null;
+
+function hav(lat1,lon1,lat2,lon2){
+ const R=6371; const toRad=x=>x*Math.PI/180;
+ const dLat=toRad(lat2-lat1), dLon=toRad(lon2-lon1);
+ const a=Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+ return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+document.getElementById('btnLocate').onclick = ()=>{
+ if(!navigator.geolocation) return alert("Tu navegador no soporta geolocalización");
+ navigator.geolocation.getCurrentPosition(pos=>{
+   userLoc={lat:pos.coords.latitude,lon:pos.coords.longitude};
+   L.marker([userLoc.lat,userLoc.lon]).addTo(map).bindPopup("Tu ubicación").openPopup();
+   map.setView([userLoc.lat,userLoc.lon],6);
+ });
+};
+
+document.getElementById('btnNearest').onclick=()=>{
+ if(!userLoc) return alert("Primero usa 'Usar mi ubicación'");
+ let min=Infinity,best=null;
+ dealers.forEach(d=>{
+   let dist=hav(userLoc.lat,userLoc.lon,d.lat,d.lon);
+   if(dist<min){min=dist;best=d;}
+ });
+ document.getElementById('nearestInfo').innerText=`Concesionaria más cercana: ${best.name} (${min.toFixed(1)} km)`;
+ map.setView([best.lat,best.lon],6);
+};
+
+/* --- MODELOS --- */
+const list=document.getElementById('modelsList');
+models.forEach(m=>{
+ const div=document.createElement('div');
+ div.className='model';
+ div.innerHTML=`<img src="${m.img}"><div><b>${m.name}</b><br>${m.cc}cc • ${m.year}<br>Vel máx: ${m.top} km/h<br>Precio: $${m.price}</div>
+ <button onclick="chooseModel('${m.id}')">Elegir</button>`;
+ list.appendChild(div);
+});
+
+/* --- FORMULARIO --- */
+const dealerSel=document.getElementById('dealerSelect');
+dealers.forEach(d=>{
+ const opt=document.createElement('option');
+ opt.value=d.id; opt.text=d.name; dealerSel.add(opt);
+});
+const modelSel=document.getElementById('modelSelect');
+models.forEach(m=>{
+ const opt=document.createElement('option');
+ opt.value=m.id; opt.text=m.name; modelSel.add(opt);
+});
+
+function chooseModel(id){modelSel.value=id;scrollTo(0,document.body.scrollHeight);}
+
+document.getElementById('btnCalc').onclick=calcTotal;
+document.getElementById('orderForm').onsubmit=e=>{
+ e.preventDefault();
+ calcTotal();
+ document.getElementById('purchaseResult').innerHTML="<h3>✅ Compra realizada con éxito.</h3><p>Tu pedido está en proceso.</p>";
+};
+
+function calcTotal(){
+ const m=models.find(x=>x.id===modelSel.value);
+ let subtotal=m?m.price:0;
+ document.querySelectorAll('#colorSelect option').forEach(o=>{
+   if(o.selected) subtotal+=+o.dataset.price;
+ });
+ document.querySelectorAll('.acc:checked').forEach(a=>subtotal+=+a.dataset.price);
+ subtotal+=+document.querySelector('#warranty option:checked').dataset.price;
+ const tax=subtotal*0.12, ship=150;
+ const total=subtotal+tax+ship;
+ const dp=+document.getElementById('downpayment').value||0;
+ document.getElementById('subtotal').innerText='$'+subtotal.toFixed(2);
+ document.getElementById('tax').innerText='$'+tax.toFixed(2);
+ document.getElementById('shipping').innerText='$'+ship.toFixed(2);
+ document.getElementById('total').innerText='$'+total.toFixed(2);
+ document.getElementById('showDown').innerText='$'+dp.toFixed(2);
+ document.getElementById('rest').innerText='$'+(total-dp).toFixed(2);
+ document.getElementById('etaInfo').innerText="Entrega estimada: 2-3 semanas";
+}
+</script>
+</body>
+</html>
